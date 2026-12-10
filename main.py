@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel
 from datetime import datetime, timezone
 
@@ -22,16 +22,15 @@ class Note(BaseModel):
     created_at: datetime
 
 
-@app.get("/")
-def root():
-    return {"message": "Hello, FastAPI!"}
-
-
-@app.get("/notes/{note_id}")
-def get_note(note_id: int):
+def get_note_or_404(note_id: int) -> dict:
     if note_id not in notes:
         raise HTTPException(status_code=404, detail="Note not found")
     return notes[note_id]
+
+
+@app.get("/")
+def root():
+    return {"message": "Hello, FastAPI!"}
 
 
 @app.get("/notes", response_model=list[Note])
@@ -47,7 +46,11 @@ def list_notes(search: str | None = None):
     return result
 
 
-# Step 5 — REAL POST (replaced temporary)
+@app.get("/notes/{note_id}", response_model=Note)
+def get_note(note: dict = Depends(get_note_or_404)):
+    return note
+
+
 @app.post("/notes", response_model=Note, status_code=201)
 def create_note(note: NoteCreate):
     global next_id
@@ -64,23 +67,25 @@ def create_note(note: NoteCreate):
 
 
 @app.put("/notes/{note_id}", response_model=Note)
-def replace_note(note_id: int, note: NoteCreate):
-    if note_id not in notes:
-        raise HTTPException(status_code=404, detail="Note not found")
+def replace_note(note: NoteCreate, existing: dict = Depends(get_note_or_404)):
     updated = {
-        "id": note_id,
+        "id": existing["id"],
         "title": note.title,
         "content": note.content,
         "is_pinned": note.is_pinned,
-        "created_at": notes[note_id]["created_at"],
+        "created_at": existing["created_at"],
     }
-    notes[note_id] = updated
+    notes[existing["id"]] = updated
     return updated
 
 
+@app.patch("/notes/{note_id}/pin", response_model=Note)
+def toggle_pin(existing: dict = Depends(get_note_or_404)):
+    existing["is_pinned"] = not existing["is_pinned"]
+    return existing
+
+
 @app.delete("/notes/{note_id}", status_code=204)
-def delete_note(note_id: int):
-    if note_id not in notes:
-        raise HTTPException(status_code=404, detail="Note not found")
-    del notes[note_id]
+def delete_note(existing: dict = Depends(get_note_or_404)):
+    del notes[existing["id"]]
     return None
