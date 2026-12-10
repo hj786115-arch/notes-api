@@ -34,9 +34,17 @@ def get_note(note_id: int):
     return notes[note_id]
 
 
-@app.get("/notes")
-def list_notes(search: str | None = None, limit: int = 10):
-    return {"search": search, "limit": limit}
+@app.get("/notes", response_model=list[Note])
+def list_notes(search: str | None = None):
+    result = list(notes.values())
+
+    if search:
+        s = search.lower()
+        result = [
+            n for n in result if s in n["title"].lower() or s in n["content"].lower()
+        ]
+
+    return result
 
 
 # Step 5 — REAL POST (replaced temporary)
@@ -53,3 +61,26 @@ def create_note(note: NoteCreate):
     notes[next_id] = new_note
     next_id += 1
     return new_note
+
+
+@app.put("/notes/{note_id}", response_model=Note)
+def replace_note(note_id: int, note: NoteCreate):
+    if note_id not in notes:
+        raise HTTPException(status_code=404, detail="Note not found")
+    updated = {
+        "id": note_id,
+        "title": note.title,
+        "content": note.content,
+        "is_pinned": note.is_pinned,
+        "created_at": notes[note_id]["created_at"],
+    }
+    notes[note_id] = updated
+    return updated
+
+
+@app.delete("/notes/{note_id}", status_code=204)
+def delete_note(note_id: int):
+    if note_id not in notes:
+        raise HTTPException(status_code=404, detail="Note not found")
+    del notes[note_id]
+    return None
