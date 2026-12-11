@@ -16,5 +16,5 @@ class Note(BaseModel):
     is_pinned: bool
     created_at: datetime
 
-    # Yeh line Pydantic ko batati hai ke data SQLAlchemy object se aayega
+    # This configuration tells Pydantic to read data from SQLAlchemy objects
     model_config = ConfigDict(from_attributes=True)

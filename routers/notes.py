@@ -8,7 +8,7 @@ from database import get_db
 router = APIRouter()
 
 
-# Dependency: Note ko 404 check karna
+# Dependency: Check whether the note exists or return 404
 def get_note_or_404(note_id: int, db: Session = Depends(get_db)) -> NoteDB:
     note = db.query(NoteDB).filter(NoteDB.id == note_id).first()
     if note is None:
@@ -21,7 +21,7 @@ def list_notes(search: str | None = None, db: Session = Depends(get_db)):
     query = db.query(NoteDB)
     if search:
         search_format = f"%{search.lower()}%"
-        # Database mein search (ilike case-insensitive hota hai)
+        # Search the database with a case-insensitive ilike operation
         query = query.filter(
             (NoteDB.title.ilike(search_format)) | (NoteDB.content.ilike(search_format))
         )
@@ -35,11 +35,11 @@ def get_note(note: NoteDB = Depends(get_note_or_404)):
 
 @router.post("/notes", response_model=Note, status_code=201)
 def create_note(note: NoteCreate, db: Session = Depends(get_db)):
-    # Naya DB object banaya
+    # Create a new database object
     new_note = NoteDB(title=note.title, content=note.content, is_pinned=note.is_pinned)
-    db.add(new_note)  # Database mein add kiya
-    db.commit()  # Save kiya (permanent)
-    db.refresh(new_note)  # ID aur time wapas mangwaya
+    db.add(new_note)  # Add it to the database
+    db.commit()  # Save it permanently
+    db.refresh(new_note)  # Retrieve the ID and timestamp
     return new_note
 
 

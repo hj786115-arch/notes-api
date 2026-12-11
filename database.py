@@ -2,17 +2,17 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, DeclarativeBase
 
-# Yeh hamara database URL hai (SQLite file use kar rahe hain)
+# This is our database URL (using a SQLite file)
 DATABASE_URL = "sqlite:///./notes.db"
 
-# Engine database se connection banata hai
+# The engine creates a connection to the database
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 
-# SessionLocal har request ke liye ek naya session (conversation) banayega
+# SessionLocal creates a new session for each request
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
-# Base class jisse hum apne Database Models banayenge
+# Base class used to create our database models
 class Base(DeclarativeBase):
     pass
 
