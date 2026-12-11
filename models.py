@@ -1,5 +1,5 @@
 # models.py
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 
 
@@ -15,3 +15,6 @@ class Note(BaseModel):
     content: str
     is_pinned: bool
     created_at: datetime
+
+    # Yeh line Pydantic ko batati hai ke data SQLAlchemy object se aayega
+    model_config = ConfigDict(from_attributes=True)

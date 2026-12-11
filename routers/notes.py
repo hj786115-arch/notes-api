@@ -1,76 +1,76 @@
 # routers/notes.py
 from fastapi import APIRouter, HTTPException, Depends
-from datetime import datetime, timezone
-import threading
-from model import Note, NoteCreate  # Import the models
+from sqlalchemy.orm import Session
+from models import Note, NoteCreate
+from db_models import NoteDB
+from database import get_db
 
-router = APIRouter()  # Create the API router
-
-# In-memory storage
-notes: dict[int, dict] = {}
-next_id: int = 1
-lock = threading.Lock()
+router = APIRouter()
 
 
-def get_note_or_404(note_id: int) -> dict:
-    if note_id not in notes:
+# Dependency: Note ko 404 check karna
+def get_note_or_404(note_id: int, db: Session = Depends(get_db)) -> NoteDB:
+    note = db.query(NoteDB).filter(NoteDB.id == note_id).first()
+    if note is None:
         raise HTTPException(status_code=404, detail="Note not found")
-    return notes[note_id]
+    return note
 
 
-# Use @router.get instead of @app.get
 @router.get("/notes", response_model=list[Note])
-def list_notes(search: str | None = None):
-    result = list(notes.values())
+def list_notes(search: str | None = None, db: Session = Depends(get_db)):
+    query = db.query(NoteDB)
     if search:
-        s = search.lower()
-        result = [
-            n for n in result if s in n["title"].lower() or s in n["content"].lower()
-        ]
-    return result
+        search_format = f"%{search.lower()}%"
+        # Database mein search (ilike case-insensitive hota hai)
+        query = query.filter(
+            (NoteDB.title.ilike(search_format)) | (NoteDB.content.ilike(search_format))
+        )
+    return query.all()
 
 
 @router.get("/notes/{note_id}", response_model=Note)
-def get_note(note: dict = Depends(get_note_or_404)):
+def get_note(note: NoteDB = Depends(get_note_or_404)):
     return note
 
 
 @router.post("/notes", response_model=Note, status_code=201)
-def create_note(note: NoteCreate):
-    global next_id
-    with lock:
-        new_note = {
-            "id": next_id,
-            "title": note.title,
-            "content": note.content,
-            "is_pinned": note.is_pinned,
-            "created_at": datetime.now(timezone.utc),
-        }
-        notes[next_id] = new_note
-        next_id += 1
+def create_note(note: NoteCreate, db: Session = Depends(get_db)):
+    # Naya DB object banaya
+    new_note = NoteDB(title=note.title, content=note.content, is_pinned=note.is_pinned)
+    db.add(new_note)  # Database mein add kiya
+    db.commit()  # Save kiya (permanent)
+    db.refresh(new_note)  # ID aur time wapas mangwaya
     return new_note
 
 
 @router.put("/notes/{note_id}", response_model=Note)
-def replace_note(note: NoteCreate, existing: dict = Depends(get_note_or_404)):
-    updated = {
-        "id": existing["id"],
-        "title": note.title,
-        "content": note.content,
-        "is_pinned": note.is_pinned,
-        "created_at": existing["created_at"],
-    }
-    notes[existing["id"]] = updated
-    return updated
+def replace_note(
+    note: NoteCreate,
+    existing: NoteDB = Depends(get_note_or_404),
+    db: Session = Depends(get_db),
+):
+    existing.title = note.title
+    existing.content = note.content
+    existing.is_pinned = note.is_pinned
+    db.commit()
+    db.refresh(existing)
+    return existing
 
 
 @router.patch("/notes/{note_id}/pin", response_model=Note)
-def toggle_pin(existing: dict = Depends(get_note_or_404)):
-    existing["is_pinned"] = not existing["is_pinned"]
+def toggle_pin(
+    existing: NoteDB = Depends(get_note_or_404), db: Session = Depends(get_db)
+):
+    existing.is_pinned = not existing.is_pinned
+    db.commit()
+    db.refresh(existing)
     return existing
 
 
 @router.delete("/notes/{note_id}", status_code=204)
-def delete_note(existing: dict = Depends(get_note_or_404)):
-    del notes[existing["id"]]
+def delete_note(
+    existing: NoteDB = Depends(get_note_or_404), db: Session = Depends(get_db)
+):
+    db.delete(existing)
+    db.commit()
     return None
