@@ -1,6 +1,9 @@
 from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel
 from datetime import datetime, timezone
+import threading
+
+lock = threading.Lock()
 
 app = FastAPI(title="Notes API")
 
@@ -54,15 +57,16 @@ def get_note(note: dict = Depends(get_note_or_404)):
 @app.post("/notes", response_model=Note, status_code=201)
 def create_note(note: NoteCreate):
     global next_id
-    new_note = {
-        "id": next_id,
-        "title": note.title,
-        "content": note.content,
-        "is_pinned": note.is_pinned,
-        "created_at": datetime.now(timezone.utc),
-    }
-    notes[next_id] = new_note
-    next_id += 1
+    with lock:
+        new_note = {
+            "id": next_id,
+            "title": note.title,
+            "content": note.content,
+            "is_pinned": note.is_pinned,
+            "created_at": datetime.now(timezone.utc),
+        }
+        notes[next_id] = new_note
+        next_id += 1
     return new_note
 
 
